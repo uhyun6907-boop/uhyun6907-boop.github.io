@@ -472,6 +472,7 @@ function GraphView(p: { readings: Reading[]; slot?: GSlot; onSlot?: (v: GSlot) =
   const [draft, setDraft] = useState<{ c: PlanDraft; j: number } | null>(null);
   const [undo, setUndo] = useState<PlanDraft[]>([]);
   const freeze = useRef<{ lo: number; hi: number; ystep: number } | null>(null);
+  const yHold = useRef<{ basis: string; readings: Reading[]; bucket?: string; held: boolean; scale: { lo: number; hi: number; ystep: number } } | null>(null);
   const canPlan = !!(p.planCfg && p.onPlanCommit && p.plan && p.plan.length > 1);
   const editing = pe && canPlan;
   const exitPe = (): void => { setPe(false); setDraft(null); setUndo([]); freeze.current = null; };
@@ -657,6 +658,11 @@ function GraphView(p: { readings: Reading[]; slot?: GSlot; onSlot?: (v: GSlot) =
   const pxPerKg = plotH / Math.max(1, hi - lo);
   let ystep = pxPerKg > 150 ? 0.5 : hi - lo > 30 ? 5 : hi - lo > 14 ? 2 : 1;
   if (ystep > 1) { lo = Math.floor(lo / ystep) * ystep; hi = Math.ceil(hi / ystep) * ystep; }
+  const basis = JSON.stringify([start, p.span, p.goal, planPts]);
+  const prevY = yHold.current;
+  const holdY = !!prevY && prevY.basis === basis && prevY.readings === p.readings && (prevY.held || prevY.bucket !== p.bucket);
+  if (holdY && prevY) ({ lo, hi, ystep } = prevY.scale);
+  yHold.current = { basis, readings: p.readings, bucket: p.bucket, held: holdY, scale: { lo, hi, ystep } };
   if (freeze.current) { lo = freeze.current.lo; hi = freeze.current.hi; ystep = freeze.current.ystep; } // keep the y-axis still while a handle is dragged
   live.current.scale = { lo, hi, ystep };
   live.current.inv = { start, span: p.span, L, plotW, T, plotH, lo, hi };
