@@ -31,6 +31,7 @@ const tToInput = (t: string): string => `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.s
 const tagOf = (t: string): string => (isAM(t) ? "오전 ○" : "오후 ●");
 const defDate = (): string => { const d = new Date(); if (d.getHours() < DAY_START_HOUR) d.setDate(d.getDate() - 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const defSlot = (): "am" | "pm" => (isMorningHour(new Date().getHours()) ? "am" : "pm");
+const FRESH_SESSION_AFTER_MS = 10 * 60 * 1000;
 
 type ImportResult = { items: [string, number][]; stamps: Record<string, Stamp>; bad: number };
 function parseImport(text: string): ImportResult {
@@ -922,8 +923,10 @@ export default function App() {
   const entriesRef = useRef<Entry[]>([]);
   const [storageOk, setStorageOk] = useState<boolean>(true);
   const [val, setVal] = useState<string>("");
-  const [dDate, setDDate] = useState<string>(defDate());
-  const [slot, setSlot] = useState<"am" | "pm">(defSlot());
+  const [dateSel, setDateSel] = useState<string | null>(null);
+  const [slotSel, setSlotSel] = useState<"am" | "pm" | null>(null);
+  const dDate = dateSel ?? defDate();
+  const slot = slotSel ?? defSlot();
   const [editId, setEditId] = useState<number | null>(null);
   const [listN, setListN] = useState<number>(40);
   const [showCsv, setShowCsv] = useState<boolean>(false);
@@ -1222,16 +1225,31 @@ export default function App() {
       return [...keep, { id, t, w: wr }];
     });
     setFlash(`✓ ${Number(dk.slice(4, 6))}/${Number(dk.slice(6, 8))} ${slot === "am" ? "오전" : "오후"} ${kg(wr)}kg ${eid !== null ? "수정됨" : replaced ? "저장 (기존 값 교체)" : "저장됨"} · 그래프에 반영`);
-    setVal(""); setEditId(null); setDDate(defDate()); setSlot(defSlot());
+    setVal(""); setEditId(null); setDateSel(null); setSlotSel(null);
     const pn = dayNum(dk);
     setPulse({ x: pn + (slot === "am" ? 7 : 20) / 24, w: wr, at: Date.now() });
     go("graph");
   };
   const startEdit = (e: Entry): void => {
-    setEditId(e.id); setVal(kgToDigits(e.w)); freshRef.current = true; setDDate(tToInput(e.t).slice(0, 10)); setSlot(isAM(e.t) ? "am" : "pm"); setFlash("");
+    setEditId(e.id); setVal(kgToDigits(e.w)); freshRef.current = true; setDateSel(tToInput(e.t).slice(0, 10)); setSlotSel(isAM(e.t) ? "am" : "pm"); setFlash("");
     go("entry");
   };
-  const cancelEdit = (): void => { setEditId(null); setVal(""); setDDate(defDate()); setSlot(defSlot()); };
+  const cancelEdit = (): void => { setEditId(null); setVal(""); setDateSel(null); setSlotSel(null); };
+  const hiddenAt = useRef<number | null>(null);
+  const [, setResumes] = useState<number>(0);
+  useEffect(() => {
+    const onVis = (): void => {
+      if (document.visibilityState === "hidden") { hiddenAt.current = Date.now(); return; }
+      const freshSession = hiddenAt.current !== null && Date.now() - hiddenAt.current >= FRESH_SESSION_AFTER_MS;
+      hiddenAt.current = null;
+      setResumes((n: number) => n + 1);
+      if (!freshSession || editId !== null || val) return;
+      setDateSel(null); setSlotSel(null); setFlash("");
+      if (view === "graph" && !gEdit) go("entry");
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, [view, gEdit, editId, val]);
   const remove = (id: number): void => {
     setEntries((es: Entry[]) => es.filter((e: Entry) => e.id !== id));
     if (editId === id) cancelEdit();
@@ -1344,12 +1362,12 @@ export default function App() {
                 <span style={{ background: "#4b555b", padding: "0 5px", borderRadius: 2, fontSize: 10, fontWeight: 700 }}>{editId !== null ? "수정" : "체중"}</span>
                 <label style={{ position: "relative", cursor: "pointer", textDecoration: "underline dotted", textUnderlineOffset: 3 }}>
                   {dk0.length === 8 ? `${dk0.slice(0, 4)}/${dk0.slice(4, 6)}/${dk0.slice(6, 8)}` : "날짜"}
-                  <input type="date" value={dDate} onChange={(e: ChangeEvent<HTMLInputElement>) => { if (e.target.value) setDDate(e.target.value); }} aria-label="날짜 바꾸기" style={{ position: "absolute", inset: 0, opacity: 0, width: "100%", height: "100%", cursor: "pointer", colorScheme: "light" }} />
+                  <input type="date" value={dDate} onChange={(e: ChangeEvent<HTMLInputElement>) => { if (e.target.value) setDateSel(e.target.value); }} aria-label="날짜 바꾸기" style={{ position: "absolute", inset: 0, opacity: 0, width: "100%", height: "100%", cursor: "pointer", colorScheme: "light" }} />
                 </label>
               </div>
               <div style={{ display: "flex", gap: 3 }}>
                 {(["am", "pm"] as ("am" | "pm")[]).map((sl: "am" | "pm") => (
-                  <button key={sl} onClick={() => setSlot(sl)} aria-pressed={slot === sl} style={{ border: "none", borderRadius: 2, padding: "1px 7px", fontSize: 11, fontWeight: 700, cursor: "pointer", fontFamily: theme.font.family, background: slot === sl ? "#ffffff" : "rgba(75,85,91,0.75)", color: slot === sl ? "#4b555b" : "#d7dde0", minHeight: 22 }}>{sl === "am" ? "오전" : "오후"}</button>
+                  <button key={sl} onClick={() => setSlotSel(sl)} aria-pressed={slot === sl} style={{ border: "none", borderRadius: 2, padding: "1px 7px", fontSize: 11, fontWeight: 700, cursor: "pointer", fontFamily: theme.font.family, background: slot === sl ? "#ffffff" : "rgba(75,85,91,0.75)", color: slot === sl ? "#4b555b" : "#d7dde0", minHeight: 22 }}>{sl === "am" ? "오전" : "오후"}</button>
                 ))}
               </div>
               <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "flex-end", gap: 6, marginTop: -4 }}>
