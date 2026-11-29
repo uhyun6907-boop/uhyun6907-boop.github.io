@@ -27,9 +27,7 @@ const kg = (v: number): string => v.toFixed(1);
 const signed = (v: number): string => { const r = roundKg(v); return (r > 0 ? "+" : r < 0 ? "−" : "±") + Math.abs(r).toFixed(1); };
 const mean = (a: number[]): number | null => (a.length ? a.reduce((s: number, x: number) => s + x, 0) / a.length : null);
 const todayDk = (): string => { const d = new Date(); return String(d.getFullYear()) + pad(d.getMonth() + 1) + pad(d.getDate()); };
-const nowInput = (): string => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const tToInput = (t: string): string => `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6, 8)}T${t.slice(8, 10)}:${t.slice(10, 12)}`;
-const inputToT = (s: string): string => s.replace(/[^0-9]/g, "").slice(0, 12);
 const tagOf = (t: string): string => (isAM(t) ? "오전 ○" : "오후 ●");
 const defDate = (): string => { const d = new Date(); if (d.getHours() < DAY_START_HOUR) d.setDate(d.getDate() - 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const defSlot = (): "am" | "pm" => (isMorningHour(new Date().getHours()) ? "am" : "pm");
@@ -172,60 +170,11 @@ function typeDigits(v: string, key: string): string {
   return n;
 }
 function digitsToKg(d: string): number { return !d ? 0 : d.length <= 2 ? parseInt(d, 10) : parseInt(d, 10) / 10; }
-const commitKg = digitsToKg;
 // Live display: "7" -> "7", "73" -> "73", "739" -> "73.9".
 function fmtDigits(d: string): string { return d.length <= 2 ? d : kg(digitsToKg(d)); }
 function kgToDigits(w: number): string { const n = Math.round(w * 10); return n > 0 ? String(Math.min(n, 9999)) : ""; }
 function loadStore(): Stored | null {
   return (readCached() as Stored | null) || null;
-}
-
-function WeightChart(p: { days: DayRec[]; ma: Map<number, number>; from: number; to: number; goal: number }) {
-  const theme = useTheme();
-  const c = theme.dataviz.categorical;
-  const W = 700, H = 320, L = 40, R = 70, T = 14, B = 30;
-  const shown = p.days.filter((d: DayRec) => d.n >= p.from && d.n <= p.to);
-  const vals: number[] = [p.goal];
-  shown.forEach((d: DayRec) => { if (d.am !== null) vals.push(d.am); if (d.pm !== null) vals.push(d.pm); });
-  const lo = Math.floor(Math.min(...vals) - 0.3);
-  const hi = Math.ceil(Math.max(...vals) + 0.3);
-  const span = Math.max(1, p.to - p.from);
-  const x = (n: number): number => L + ((n - p.from) / span) * (W - L - R);
-  const y = (v: number): number => T + ((hi - v) / (hi - lo)) * (H - T - B);
-  const step = hi - lo > 10 ? 2 : 1;
-  const yt: number[] = [];
-  for (let v = lo; v <= hi; v += step) yt.push(v);
-  const xt: number[] = [];
-  for (let i = 0; i <= 4; i++) xt.push(Math.round(p.from + (i * span) / 4));
-  const long = span > 200;
-  const xl = (n: number): string => { const dk = numToDk(n); return long ? `${dk.slice(2, 4)}.${Number(dk.slice(4, 6))}` : fmtShort(dk); };
-  const nd = span + 1;
-  const r = nd <= 10 ? 5 : nd <= 40 ? 4 : nd <= 100 ? 3 : 1.8;
-  const maPts = shown.filter((d: DayRec) => d.am !== null && p.ma.has(d.n)).map((d: DayRec) => `${x(d.n).toFixed(1)},${y(p.ma.get(d.n) as number).toFixed(1)}`);
-  const path = maPts.length > 1 ? "M" + maPts.join(" L") : "";
-  const label: CSSProperties = { fontSize: 11, fill: theme.text.tertiary };
-  return (
-    <svg width="100%" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="체중 그래프" style={{ display: "block", fontFamily: theme.font.family }}>
-      {yt.map((v: number) => (
-        <g key={"y" + v}>
-          <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke={theme.border.subtle} strokeWidth={1} />
-          <text x={L - 6} y={y(v) + 4} textAnchor="end" style={label}>{v}</text>
-        </g>
-      ))}
-      {xt.map((n: number, i: number) => (
-        <text key={"x" + i} x={x(n)} y={H - 8} textAnchor={i === 0 ? "start" : i === 4 ? "end" : "middle"} style={label}>{xl(n)}</text>
-      ))}
-      <line x1={L} x2={W - R} y1={y(p.goal)} y2={y(p.goal)} stroke={theme.dataviz.other} strokeWidth={1.5} strokeDasharray="5 4" />
-      <text x={W - R + 6} y={y(p.goal) + 4} style={label}>목표 {kg(p.goal)}</text>
-      {path ? <path d={path} fill="none" stroke={c[2]} strokeWidth={2} strokeLinejoin="round" /> : null}
-      {shown.filter((d: DayRec) => d.pm !== null).map((d: DayRec) => (
-        <circle key={"p" + d.n} cx={x(d.n)} cy={y(d.pm as number)} r={r} fill={c[1]} />
-      ))}
-      {shown.filter((d: DayRec) => d.am !== null).map((d: DayRec) => (
-        <circle key={"a" + d.n} cx={x(d.n)} cy={y(d.am as number)} r={r} fill={theme.bg.base} stroke={c[0]} strokeWidth={1.5} />
-      ))}
-    </svg>
-  );
 }
 
 type Reading = { x: number; w: number; am: boolean; lab?: string; id?: number };
@@ -242,19 +191,19 @@ let STRIPE = "#f9f9f9";
 const AVG = "#fa7a9f";
 let PLOT_BG = "#ffffff";
 let BAND = "rgba(40,80,140,0.075)";
-let VDAY = "#d9d6d3", VWEEK = "#b3afab", VMON = "#857f7a";
+let VWEEK = "#b3afab", VMON = "#857f7a";
 let BG = "#ffffff", PANEL = "#ffffff", SOFT = "#f2f2f2", CALL_BG = "#f5f8fd", CALL_BD = "#dbe6f7", HOLLOW = "#ffffff", BAR_TX = "#ffffff", DIV = "#e6e5e4", CS = "light";
 const LIGHT: { bg: Record<string, string>; text: Record<string, string>; fill: Record<string, string>; border: Record<string, string> } = {
-  bg: { base: "#ffffff", subtle: "#f7f7f7", elevated: "#ffffff" },
-  text: { primary: "#1a1a1a", secondary: "#4a4a4a", tertiary: "#8a8a8a", onColor: "#ffffff", onPrimary: "#ffffff", accent: "#1d6fe0", success: "#1a7f37", warning: "#b25e00", danger: "#d1242f", accentDeep: "#0b4fb3", successDeep: "#116329", warningDeep: "#8a4600", dangerDeep: "#a40e26" },
-  fill: { primary: "#1a1a1a", primaryHover: "#333333", secondary: "#f2f2f2", secondaryHover: "#e8e8e8", hover: "rgba(0,0,0,0.04)", pressed: "rgba(0,0,0,0.08)", accent: "#1d6fe0", controlChecked: "#1d6fe0", accentSubtle: "rgba(29,111,224,0.10)", successSubtle: "rgba(26,127,55,0.10)", warningSubtle: "rgba(178,94,0,0.10)", dangerSubtle: "rgba(209,36,47,0.10)" },
-  border: { subtle: "#efefef", weak: "#e6e6e6", default: "#dddddd", strong: "#bbbbbb", focus: "#1d6fe0" },
+  bg: { base: "#ffffff" },
+  text: { primary: "#1a1a1a", secondary: "#4a4a4a", tertiary: "#8a8a8a", accent: "#1d6fe0" },
+  fill: { hover: "rgba(0,0,0,0.04)", accentSubtle: "rgba(29,111,224,0.10)" },
+  border: { subtle: "#efefef", default: "#dddddd" },
 };
 const DARK: { bg: Record<string, string>; text: Record<string, string>; fill: Record<string, string>; border: Record<string, string> } = {
-  bg: { base: "#1c1c1e", subtle: "#2c2c2e", elevated: "#2c2c2e" },
-  text: { primary: "#f2f2f2", secondary: "#c7c7cc", tertiary: "#8e8e93", onColor: "#ffffff", onPrimary: "#1c1c1e", accent: "#4da3ff", success: "#30d158", warning: "#ffb340", danger: "#ff6961", accentDeep: "#4da3ff", successDeep: "#30d158", warningDeep: "#ffb340", dangerDeep: "#ff6961" },
-  fill: { primary: "#f2f2f2", primaryHover: "#d1d1d6", secondary: "#2c2c2e", secondaryHover: "#3a3a3c", hover: "rgba(255,255,255,0.06)", pressed: "rgba(255,255,255,0.10)", accent: "#4da3ff", controlChecked: "#4da3ff", accentSubtle: "rgba(77,163,255,0.16)", successSubtle: "rgba(48,209,88,0.16)", warningSubtle: "rgba(255,179,64,0.16)", dangerSubtle: "rgba(255,105,97,0.16)" },
-  border: { subtle: "#2c2c2e", weak: "#333336", default: "#3a3a3c", strong: "#545458", focus: "#4da3ff" },
+  bg: { base: "#1c1c1e" },
+  text: { primary: "#f2f2f2", secondary: "#c7c7cc", tertiary: "#8e8e93", accent: "#4da3ff" },
+  fill: { hover: "rgba(255,255,255,0.06)", accentSubtle: "rgba(77,163,255,0.16)" },
+  border: { subtle: "#2c2c2e", default: "#3a3a3c" },
 };
 let PAL = LIGHT;
 function lightTheme<T extends { kind: string; bg: object; text: object; fill: object; border: object }>(t: T): T {
@@ -266,7 +215,7 @@ function applyMode(m: string): void {
   WARN_C = "#ff5e5e"; WARN_TX = d ? "#ff6b6e" : "#ff3639";
   INK = d ? "#d6d3d0" : "#706b66"; GRID = d ? "#4a4744" : "#b0adab"; STRIPE = d ? "#2c2c30" : "#ececec"; PLOT_BG = d ? "#1c1c1e" : "#ffffff";
   BG = PLOT_BG; PANEL = d ? "#2c2c2e" : "#ffffff"; SOFT = d ? "#3a3a3c" : "#f2f2f2"; CALL_BG = d ? "#1f2733" : "#f5f8fd"; CALL_BD = d ? "#34445a" : "#dbe6f7";
-  BAND = d ? "rgba(255,255,255,0.07)" : "rgba(40,80,140,0.075)"; VDAY = d ? "#3a3a3c" : "#d9d6d3"; VWEEK = d ? "#5a5a5f" : "#b3afab"; VMON = d ? "#8a8a90" : "#857f7a"; HOLLOW = d ? "#1c1c1e" : "#ffffff"; BAR_TX = d ? "#1c1c1e" : "#ffffff"; DIV = d ? "#3a3a3c" : "#e6e5e4"; CS = d ? "dark" : "light";
+  BAND = d ? "rgba(255,255,255,0.07)" : "rgba(40,80,140,0.075)"; VWEEK = d ? "#5a5a5f" : "#b3afab"; VMON = d ? "#8a8a90" : "#857f7a"; HOLLOW = d ? "#1c1c1e" : "#ffffff"; BAR_TX = d ? "#1c1c1e" : "#ffffff"; DIV = d ? "#3a3a3c" : "#e6e5e4"; CS = d ? "dark" : "light";
   C.ink = d ? "#f2f2f2" : "#1a1a1a"; C.sub = d ? "#d1d1d6" : "#4a4a4a"; C.muted = d ? "#a1a1a6" : "#6e6e73"; C.border = d ? "#48484a" : "#d4d4d4"; C.line = d ? "#3a3a3c" : "#eeeeee";
   TONE.success = d ? "#30d158" : "#1a7f37"; TONE.warning = d ? "#ffb340" : "#b25e00"; TONE.danger = d ? "#ff6961" : "#d1242f";
   PAL = d ? DARK : LIGHT;
@@ -316,12 +265,12 @@ const C = { ink: "#1a1a1a", sub: "#4a4a4a", muted: "#8a8a8a", border: "#dddddd",
 type MetricT = { value: string; label: string; detail?: string; tone?: string };
 const TONE: Record<string, string> = { success: "#1a7f37", warning: "#b25e00", danger: "#d1242f" };
 
-function KgField(p: { value: number | null; onChange: (v: number | null) => void; label: string; placeholder?: string; style: CSSProperties; allowEmpty?: boolean }) {
+function KgField(p: { value: number | null; onChange: (v: number | null) => void; label: string; placeholder?: string; style: CSSProperties }) {
   const [d, setD] = useState<string>(p.value !== null ? kgToDigits(p.value) : "");
   useEffect(() => { const cur = d ? digitsToKg(d) : null; if (p.value !== cur && !(p.value === null && !d)) setD(p.value !== null ? kgToDigits(p.value) : ""); }, [p.value]);
   const w = d ? digitsToKg(d) : null;
-  const bad = d !== "" && !(w !== null && w >= 20 && w <= 300);
-  return <input type="text" inputMode="numeric" value={d ? fmtDigits(d) : ""} placeholder={p.placeholder} aria-label={p.label} onChange={(e: ChangeEvent<HTMLInputElement>) => { const nd = e.target.value.replace(/[^0-9]/g, "").replace(/^0+/, "").slice(0, 3); setD(nd); const nw = nd ? digitsToKg(nd) : null; if (nw === null ? p.allowEmpty : nw >= 20 && nw <= 300) p.onChange(nw); }} style={{ ...p.style, borderColor: bad ? TONE.danger : (p.style.borderColor as string | undefined) }} />;
+  const bad = d !== "" && !isValidKg(w);
+  return <input type="text" inputMode="numeric" value={d ? fmtDigits(d) : ""} placeholder={p.placeholder} aria-label={p.label} onChange={(e: ChangeEvent<HTMLInputElement>) => { const nd = e.target.value.replace(/[^0-9]/g, "").replace(/^0+/, "").slice(0, 3); setD(nd); const nw = nd ? digitsToKg(nd) : null; if (isValidKg(nw)) p.onChange(nw); }} style={{ ...p.style, borderColor: bad ? TONE.danger : (p.style.borderColor as string | undefined) }} />;
 }
 const ANIM_CSS = "@keyframes sdIn{from{transform:translate3d(30%,0,0);opacity:.35}to{transform:none;opacity:1}}@keyframes sdBack{from{transform:translate3d(-30%,0,0);opacity:.35}to{transform:none;opacity:1}}.sd-in{animation:sdIn 300ms cubic-bezier(.2,.8,.2,1) both}.sd-back{animation:sdBack 300ms cubic-bezier(.2,.8,.2,1) both}@keyframes sdPulse{0%{transform:scale(1);opacity:.95}100%{transform:scale(3.2);opacity:0}}.sd-pulse{transform-box:fill-box;transform-origin:center;animation:sdPulse 900ms ease-out 300ms 3 both}@media (prefers-reduced-motion:reduce){.sd-in,.sd-back{animation:none}.sd-pulse{animation:none;opacity:.6}}";
 const KEY_CSS = ".sd-key{-webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:transform 120ms ease,filter 120ms ease}.sd-key.pressed{transform:scale(0.92);filter:brightness(0.86);transition:none}";
@@ -350,15 +299,14 @@ function KeyPadBtn(p: { style: CSSProperties; onClick: () => void; label: string
     <button ref={ref} type="button" className="sd-key" style={p.style} aria-label={p.label} onClick={p.onClick}>{p.children}</button>
   );
 }
-function Page(p: { title: string; lang?: string; width?: string; fill?: boolean; animKey?: number; anim?: string; children?: ReactNode }) {
+function Page(p: { title: string; lang?: string; fill?: boolean; animKey?: number; anim?: string; children?: ReactNode }) {
   const theme = useTheme();
   const [fh, setFh] = useState<number>(600);
   useEffect(() => {
     const calc = (): void => {
       const ih = window.innerHeight || 700;
       const vv = window.visualViewport ? window.visualViewport.height : ih;
-      const sh = (window.screen && window.screen.height) || ih;
-      const h = Math.round(Math.max(320, Math.min(ih, vv || ih))); void sh;
+      const h = Math.round(Math.max(320, Math.min(ih, vv || ih)));
       setFh((old: number) => (Math.abs(old - h) > 1 ? h : old));
     };
     calc();
@@ -382,12 +330,12 @@ function Page(p: { title: string; lang?: string; width?: string; fill?: boolean;
     </div>
   );
 }
-function Section(p: { heading?: string; id?: string; caption?: string; fixed?: boolean; children?: ReactNode }) {
+function Section(p: { heading?: string; id?: string; caption?: string; children?: ReactNode }) {
   return (
-    <section id={p.id} style={{ display: "flex", flexDirection: "column", gap: 8, flex: p.fixed ? "0 0 auto" : "1 1 0", minHeight: 0 }}>
+    <section id={p.id} style={{ display: "flex", flexDirection: "column", gap: 8, flex: "1 1 0", minHeight: 0 }}>
       {p.heading ? <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0, color: C.ink, flex: "0 0 auto" }}>{p.heading}</h2> : null}
       {p.caption ? <p style={{ margin: 0, fontSize: 12, color: C.muted, flex: "0 0 auto" }}>{p.caption}</p> : null}
-      <div style={{ flex: p.fixed ? "0 0 auto" : "1 1 0", minHeight: 0, overflowY: p.fixed ? "visible" : "auto", overscrollBehavior: "contain", display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ flex: "1 1 0", minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", display: "flex", flexDirection: "column", gap: 10 }}>
         {p.children}
       </div>
     </section>
@@ -399,14 +347,6 @@ function Text(p: { children?: ReactNode }) {
 function Button(p: { label: string; onClick: () => void; variant?: string; disabled?: boolean }) {
   const pri = p.variant === "primary";
   return <button onClick={p.onClick} disabled={p.disabled} style={{ minHeight: 44, padding: "0 18px", borderRadius: 10, fontSize: 15, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", background: pri ? C.ink : SOFT, color: pri ? BG : C.ink, border: `1px solid ${pri ? C.ink : C.border}` }}>{p.label}</button>;
-}
-function Input(p: { label?: string; value: string; onChange: (v: string) => void; placeholder?: string; type?: "text" | "number" }) {
-  return (
-    <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, color: C.sub }}>
-      {p.label}
-      <input type={p.type || "text"} inputMode={p.type === "number" ? "decimal" : undefined} value={p.value} placeholder={p.placeholder} onChange={(e: ChangeEvent<HTMLInputElement>) => p.onChange(e.target.value)} style={{ font: "inherit", fontSize: 16, padding: "10px 12px", borderRadius: 8, border: `1px solid ${C.border}`, background: PANEL, color: C.ink, colorScheme: CS }} />
-    </label>
-  );
 }
 function Metrics(p: { metrics: MetricT[] }) {
   return (
@@ -421,7 +361,7 @@ function Metrics(p: { metrics: MetricT[] }) {
     </div>
   );
 }
-function Callout(p: { lead?: string; tone?: string; children?: ReactNode }) {
+function Callout(p: { lead?: string; children?: ReactNode }) {
   return (
     <div style={{ background: CALL_BG, border: `1px solid ${CALL_BD}`, borderRadius: 10, padding: 12, display: "flex", flexDirection: "column", gap: 4 }}>
       {p.lead ? <strong style={{ fontSize: 14, color: C.ink }}>{p.lead}</strong> : null}
@@ -429,7 +369,7 @@ function Callout(p: { lead?: string; tone?: string; children?: ReactNode }) {
     </div>
   );
 }
-function Table(p: { columns: string[]; rows: ReactNode[][]; align?: string[]; emphasis?: number }) {
+function Table(p: { columns: string[]; rows: ReactNode[][]; align?: string[] }) {
   const al = (i: number): "left" | "right" => (p.align && p.align[i] === "end" ? "right" : "left");
   return (
     <div style={{ overflowX: "auto" }}>
@@ -466,7 +406,7 @@ function GraphView(p: { readings: Reading[]; slot?: GSlot; onSlot?: (v: GSlot) =
   const start = p.end - p.span;
   const [tip, setTip] = useState<Reading | null>(null);
   const [hold, setHold] = useState<Reading | null>(null);
-  const isAvgMode = !!(p.series && p.series.length);
+  const isAvg = !!(p.series && p.series.length);
   // plan-line drag edit
   const [pe, setPe] = useState<boolean>(false);
   const [draft, setDraft] = useState<{ c: PlanDraft; j: number } | null>(null);
@@ -480,7 +420,7 @@ function GraphView(p: { readings: Reading[]; slot?: GSlot; onSlot?: (v: GSlot) =
     canPlan: boolean; editing: boolean; cfg: PlanDraft | null; planPx: [number, number][]; handles: { cx: number; cy: number; j: number }[]; inv: { start: number; span: number; L: number; plotW: number; T: number; plotH: number; lo: number; hi: number }; scale: { lo: number; hi: number; ystep: number };
     enterPe: () => void; exitPe: () => void; dragStart: (j: number) => void; dragMove: (c: PlanDraft, j: number) => void; dragEnd: (base: PlanDraft, last: PlanDraft | null, ok: boolean) => void };
   const live = useRef<Live>({ end: p.end, span: p.span, L, plotW, W, H, onView: p.onView, pts: [], setTip, setHold, canHold: false, canPlan: false, editing: false, cfg: null, planPx: [], handles: [], inv: { start: 0, span: 1, L, plotW, T, plotH, lo: 0, hi: 1 }, scale: { lo: 0, hi: 1, ystep: 1 }, enterPe: () => undefined, exitPe: () => undefined, dragStart: () => undefined, dragMove: () => undefined, dragEnd: () => undefined });
-  live.current = { ...live.current, end: p.end, span: p.span, L, plotW, W, H, onView: p.onView, setTip, setHold, canHold: !isAvgMode && !!p.onEdit,
+  live.current = { ...live.current, end: p.end, span: p.span, L, plotW, W, H, onView: p.onView, setTip, setHold, canHold: !isAvg && !!p.onEdit,
     canPlan, editing, cfg: p.planCfg || null,
     enterPe: () => { setPe(true); setTip(null); setHold(null); try { if (navigator.vibrate) navigator.vibrate(20); } catch (_e) { /* ignore */ } },
     exitPe,
@@ -675,7 +615,6 @@ function GraphView(p: { readings: Reading[]; slot?: GSlot; onSlot?: (v: GSlot) =
   const cols: number[] = [];
   if (showCols) for (let n = Math.floor(start); n < Math.ceil(p.end); n++) cols.push(n);
   const dayFont = Math.max(10, Math.min(15, colW * k * 0.6));
-  const isAvg = !!(p.series && p.series.length);
   const rr = isAvg ? 6.5 : colW >= 8 ? Math.max(4.5, Math.min(6, colW * 0.4)) : Math.max(1.6, colW * 0.5);
   // zoom-dependent styling: dots shrink then fade out and lines thin as days get narrow (close zoom unchanged)
   const smooth = (v: number, a: number, b: number): number => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -685,7 +624,6 @@ function GraphView(p: { readings: Reading[]; slot?: GSlot; onSlot?: (v: GSlot) =
   const dotR = rr * (0.55 + 0.45 * dotT), dotOp = Math.min(1, dotT * 2), showDots = dotT > 0.01;
   const lineW = 1.25 + 1.75 * lineT, refW = 1.4 + 0.6 * lineT;
   const ringR = Math.max(showDots ? dotR : 0, 4.5);
-  const showMarks = true;
 
   const cy = Number(numToDk(p.todayN).slice(0, 4));
   const yearMode = p.span > 400;
@@ -777,7 +715,7 @@ function GraphView(p: { readings: Reading[]; slot?: GSlot; onSlot?: (v: GSlot) =
     if (editing) avoid.push({ x0: W - 250, y0: T + 20, x1: W, y1: T + 62 });
     avoid.push({ x0: L, y0: T, x1: L + 110, y1: T + 22 }); // legend
     vtx.forEach((h: PlanVtx) => { const hx = x(h.D + 0.5), hy = y(h.U); avoid.push({ x0: hx - 14, y0: hy - 14, x1: hx + 14, y1: hy + 14 }); });
-    if (planBubble && draft && vtx[draft.j]) { const v = vtx[draft.j]; const hx = x(v.D + 0.5), hy = y(v.U); avoid.push({ x0: L, y0: hy - 56, x1: L + plotW, y1: hy - 18 }); }
+    if (planBubble && draft && vtx[draft.j]) { const hy = y(vtx[draft.j].U); avoid.push({ x0: L, y0: hy - 56, x1: L + plotW, y1: hy - 18 }); }
     const usedVtx = vtx.length === planPts.length - 1;
     for (let i = 1; i < planPts.length; i++) {
       const a = planPts[i - 1], b = planPts[i];
@@ -871,7 +809,7 @@ function GraphView(p: { readings: Reading[]; slot?: GSlot; onSlot?: (v: GSlot) =
           {slopeLabels}
           {maPath ? <path d={maPath} fill="none" stroke={AVG} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" opacity={1} /> : null}
           {linePaths.map((d: string, i: number) => (d ? <path key={"lp" + i} d={d} fill="none" stroke={isAvg ? AVG : ink} strokeWidth={lineW} strokeLinejoin="round" strokeLinecap="round" /> : null))}
-          {showMarks && showDots ? <g opacity={dotOp}>{vis.map((r: Reading, i: number) => (
+          {showDots ? <g opacity={dotOp}>{vis.map((r: Reading, i: number) => (
             isAvg ? <circle key={"m" + i} cx={x(r.x)} cy={y(r.w)} r={dotR} fill={AVG} stroke={PLOT_BG} strokeWidth={1.5} />
               : <circle key={"m" + i} cx={x(r.x)} cy={y(r.w)} r={dotR} fill={r.am ? HOLLOW : ink} stroke={ink} strokeWidth={Math.max(1, Math.min(2, dotR * 0.45))} />
           ))}</g> : null}
@@ -987,11 +925,9 @@ export default function App() {
   const [dDate, setDDate] = useState<string>(defDate());
   const [slot, setSlot] = useState<"am" | "pm">(defSlot());
   const [editId, setEditId] = useState<number | null>(null);
-  const [range, setRange] = useState<RangeKey>("31");
   const [listN, setListN] = useState<number>(40);
   const [showCsv, setShowCsv] = useState<boolean>(false);
   const [flash, setFlash] = useState<string>("");
-  const entryRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<string>(() => { const s0 = loadStore(); return s0 && Array.isArray(s0.entries) && s0.entries.length ? "entry" : "import"; });
   const [nav, setNav] = useState<{ n: number; dir: string }>({ n: 0, dir: "" });
   const [pulse, setPulse] = useState<{ x: number; w: number; at: number } | null>(null);
@@ -1144,13 +1080,10 @@ export default function App() {
   const planCalc = planW0 !== null && planD0 !== null ? planPoints(planD0, planW0, plan.segs && plan.segs.length ? plan.segs : DEFAULT_SEGS) : null;
   useEffect(() => { if (loaded && (plan.w0 === null || plan.start === null) && planAuto !== null) { setQuiet.current = true; setPlan((pl: PlanCfg) => ({ ...pl, w0: pl.w0 ?? planAuto, start: pl.start ?? isoOfDk(numToDk(S.anchor)) })); } }, [loaded, plan.w0, plan.start, planAuto, S.anchor]);
   const todayN = dayNum(todayDk());
-  const chartTo = Math.max(S.anchor, todayN);
-  const spanMap: Record<RangeKey, number> = { "7": 7, "31": 31, "90": 90, "365": 365, all: 0 };
   const [vEnd, setVEnd] = useState<number>(todayN + 1);
   const [vSpan, setVSpan] = useState<number>(31);
   const [avgMode, setAvgMode] = useState<string>("raw");
   const resetGraph = (): void => { setVEnd(todayN + 1); setVSpan(31); setAvgMode("raw"); };
-  const [showMa, setShowMa] = useState<boolean>(true);
   const firstN = S.days.length ? S.days[0].n : todayN - 30;
   const maxEnd = todayN + 1;
   const maxSpan = Math.max(7, maxEnd - firstN);
@@ -1201,8 +1134,6 @@ export default function App() {
     const out: Reading[] = Array.from(byKey.values()).map((r: Bk): Reading => ({ x: (r.a + r.b + 1) / 2, w: Math.round((r.s / r.c) * 100) / 100, am: false, lab: labOf(r) })).sort((p1: Reading, p2: Reading) => p1.x - p2.x);
     return [out];
   }, [S.sorted, avgMode, todayN, gSlot]);
-  const vFrom = vEnd - vSpan;
-  const rangeDays = S.days.filter((d: DayRec) => d.n + 1 > vFrom && d.n < vEnd);
   const calBtn = (rk: RangeKey, label: string) => {
     const on = isActive(rk);
     const ink = on ? theme.text.accent : theme.text.tertiary;
@@ -1221,9 +1152,6 @@ export default function App() {
   const roundBtn = (txt: string, aria: string, onClick: () => void) => (
     <button key={aria} onClick={onClick} aria-label={aria} style={{ flex: "0 0 auto", width: 38, height: 38, padding: 0, borderRadius: theme.radius.full, border: `1px solid ${theme.border.default}`, background: theme.bg.base, color: theme.text.primary, fontSize: 20, lineHeight: "20px", cursor: "pointer", fontFamily: theme.font.family }}>{txt}</button>
   );
-  const rangeAm = rangeDays.filter((d: DayRec) => d.am !== null).map((d: DayRec) => d.am as number);
-  const rangeAvg = mean(rangeAm);
-
   const weekStamps = Array.from({ length: 7 }, (_v: unknown, i: number) => numToDk(todayN - i));
   const mealCnt = weekStamps.filter((dk: string) => stamps[dk] && stamps[dk].meal).length;
   const exCnt = weekStamps.filter((dk: string) => stamps[dk] && stamps[dk].ex).length;
@@ -1255,7 +1183,7 @@ export default function App() {
     if (!gEdit) return;
     const orig = entries.find((q: Entry) => q.id === gEdit.id);
     if (!orig) { setGEdit(null); return; }
-    const w = commitKg(gEdit.d);
+    const w = digitsToKg(gEdit.d);
     if (!isValidKg(w)) return;
     const dk = gEdit.date.replace(/[^0-9]/g, "");
     if (dk.length !== 8) return;
@@ -1280,7 +1208,7 @@ export default function App() {
   const existing: Entry | null = slotEntries.length ? slotEntries[slotEntries.length - 1] : null;
   const save = (): void => {
     if (!val) { setFlash("체중을 입력해 주세요. 숫자만 누르면 소수점이 자동으로 들어가요 (73 → 73.0, 739 → 73.9)."); return; }
-    const w = commitKg(val);
+    const w = digitsToKg(val);
     if (!isValidKg(w)) { setFlash(`${kg(w)}kg은 범위 밖이에요. 20.0~300.0kg 사이로 입력해 주세요.`); return; }
     const dk = dkSel;
     if (dk.length !== 8) { setFlash("날짜를 확인해 주세요."); return; }
@@ -1334,7 +1262,7 @@ export default function App() {
       } catch (_e) { /* fall back to link download */ }
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = url; a.download = `체중기록_${todayDk()}.csv`;
+      a.href = url; a.download = name;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
     } catch (_e) { setShowCsv(true); }
@@ -1376,7 +1304,7 @@ export default function App() {
   const lastAmDay = [...S.days].reverse().find((d: DayRec) => d.am !== null);
 
   return (
-    <Page title="나의 심플 다이어트" lang="ko" width="column" fill={view === "graph"} animKey={nav.n} anim={nav.dir}>
+    <Page title="나의 심플 다이어트" lang="ko" fill={view === "graph"} animKey={nav.n} anim={nav.dir}>
       {storageOk ? null : <div role="alert" onClick={() => go("settings")} style={{ flex: "0 0 auto", padding: "6px 10px", fontSize: 13, fontWeight: 700, textAlign: "center", color: "#ffffff", background: TONE.danger, cursor: "pointer" }}>저장소에 쓰지 못했어요 · CSV로 백업해 주세요 ▸</div>}
       {view === "entry" ? (() => {
         const dk0 = dkSel;
@@ -1398,7 +1326,7 @@ export default function App() {
         ];
         const info = flash ? flash : existing ? `이 날 ${slot === "am" ? "오전" : "오후"} ${kg(existing.w)}kg → OK 시 교체` : "";
         return (
-        <div ref={entryRef} tabIndex={0} onKeyDown={onKey} style={{ outline: "none", margin: "-8px -10px -6px", flex: "1 1 0", minHeight: 0, display: "flex", flexDirection: "column", background: pageBg }}>
+        <div tabIndex={0} onKeyDown={onKey} style={{ outline: "none", margin: "-8px -10px -6px", flex: "1 1 0", minHeight: 0, display: "flex", flexDirection: "column", background: pageBg }}>
           <div style={{ position: "relative", overflow: "hidden", flex: "0 0 auto", height: 104, background: "linear-gradient(100deg, #8f9ca4 0%, #75848d 48%, #8d9aa2 52%, #a3aeb4 100%)", boxShadow: "inset 0 -3px 0 rgba(0,0,0,0.18), 0 1px 0 #ffffff", color: "#ffffff", display: "flex" }}>
             <div style={{ position: "absolute", left: -30, top: 12, width: 110, transform: "rotate(-45deg)", background: "linear-gradient(#ff6f7d,#e1475a)", color: "#ffffff", fontSize: 12, fontWeight: 700, textAlign: "center", padding: "2px 0", boxShadow: "0 1px 2px rgba(0,0,0,0.3)" }}>Weight</div>
             <div style={{ flex: "0 0 42%", padding: "10px 0 0 44px", display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
@@ -1499,9 +1427,6 @@ export default function App() {
           {roundBtn("←", "체중 기록으로", () => go("entry"))}
           {([["7", "7"], ["31", "31"], ["90", "90"], ["365", "1년"], ["all", "전체"]] as [RangeKey, string][]).map((o: [RangeKey, string]) => calBtn(o[0], o[1]))}
           <div style={{ flex: "1 1 4px" }} />
-          <button onClick={() => setShowMa(!showMa)} aria-label="7일 평균선 켜기/끄기" style={{ flex: "0 0 auto", display: "none", alignItems: "center", gap: 3, padding: "2px 8px", minHeight: 38, whiteSpace: "nowrap", borderRadius: theme.radius.lg, border: `1px solid ${showMa ? AVG : theme.border.default}`, background: showMa ? "rgba(250,122,159,0.12)" : "transparent", color: showMa ? AVG : theme.text.secondary, cursor: "pointer", fontFamily: theme.font.family, fontSize: 14, fontWeight: 600 }}>
-            평균 <span style={{ fontWeight: theme.weight.semibold }}>{showMa ? "ON" : "OFF"}</span>
-          </button>
           {roundBtn("−", "축소", () => zoomBy(1.4))}
           {roundBtn("+", "확대", () => zoomBy(0.7))}
         </div>
@@ -1514,16 +1439,8 @@ export default function App() {
             return <button key={m} onClick={() => setAvgMode(m)} aria-pressed={on} style={{ flex: "0 0 auto", minWidth: 48, height: 38, padding: "0 10px", borderRadius: 10, border: `1px solid ${on ? AVG : C.border}`, background: on ? AVG : PANEL, color: on ? "#ffffff" : INK, fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>{m === "raw" ? "원본" : m}</button>;
           })}
         </div>
-        <div style={{ display: "none" }}>
-          <button onClick={() => setShowMa(!showMa)} style={{ display: "none", alignItems: "center", gap: 6, padding: "6px 12px", minHeight: 40, borderRadius: theme.radius.lg, border: `1px solid ${showMa ? theme.text.accent : theme.border.default}`, background: showMa ? theme.fill.accentSubtle : "transparent", color: showMa ? theme.text.accent : theme.text.secondary, cursor: "pointer", fontFamily: theme.font.family, fontSize: 15 }}>
-            <svg width="26" height="20" viewBox="0 0 26 20" aria-hidden="true"><path d="M2 16 L9 9 L15 12 L24 3" fill="none" stroke={AVG} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" /></svg>
-            평균 <span style={{ fontWeight: theme.weight.semibold }}>{showMa ? "ON" : "OFF"}</span>
-          </button>
-          <span style={{ fontSize: 15, color: theme.text.secondary }}>○ 오전   ● 오후</span>
-        </div>
         {gEdit ? (() => {
-          const w = digitsToKg(gEdit.d);
-          const okW = commitKg(gEdit.d) >= 20 && commitKg(gEdit.d) <= 300;
+          const okW = isValidKg(digitsToKg(gEdit.d));
           const am = gEdit.slot === "am";
           const dk = gEdit.date.replace(/[^0-9]/g, "");
           const clash = entries.find((q: Entry) => q.id !== gEdit.id && q.t.slice(0, 8) === dk && isAM(q.t) === am);
