@@ -16,7 +16,7 @@ npm run typecheck
 npm run build
 ```
 
-`npm run build`(= `bash build.sh`)는 `src/`를 묶어 저장소 루트의 `index.html`, `sw.js`, `manifest.webmanifest`를 다시 씁니다. `sw.js`의 캐시 이름(`sd-<해시>-9`)은 번들 해시로 바뀌므로, 빌드 결과물도 함께 커밋해야 배포된 앱이 갱신됩니다.
+`npm run build`(= `bash build.sh`)는 `src/`를 묶어 저장소 루트의 `index.html`, `sw.js`, `manifest.webmanifest`를 다시 씁니다. `sw.js`의 캐시 이름(`sd-<해시>-15`)은 번들 해시로 바뀌므로, 빌드 결과물도 함께 커밋해야 배포된 앱이 갱신됩니다.
 
 ## 규칙
 

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, useTheme } from "./kit";
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, useTheme } from "./kit";
 import type { ChangeEvent, KeyboardEvent, CSSProperties, ReactNode } from "react";
 import { readCached, writeStore } from "./store";
 import { syncRound, keyOfT, timeOfT, tOf } from "./sync";
@@ -220,7 +220,6 @@ function applyMode(m: string): void {
   C.ink = d ? "#f2f2f2" : "#1a1a1a"; C.sub = d ? "#d1d1d6" : "#4a4a4a"; C.muted = d ? "#a1a1a6" : "#6e6e73"; C.border = d ? "#48484a" : "#d4d4d4"; C.line = d ? "#3a3a3c" : "#eeeeee";
   TONE.success = d ? "#30d158" : "#1a7f37"; TONE.warning = d ? "#ffb340" : "#b25e00"; TONE.danger = d ? "#ff6961" : "#d1242f";
   PAL = d ? DARK : LIGHT;
-  paintDoc();
 }
 function paintDoc(): void {
   try {
@@ -893,7 +892,7 @@ export default function App() {
   const setMode = (m: string): void => { setChosen(m); saveMode(m); };
   applyMode(mode);
   const theme = lightTheme(rawTheme);
-  useEffect(() => { paintDoc(); }, [mode]);
+  useLayoutEffect(() => { paintDoc(); }, [mode]);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [goal, setGoal] = useState<number>(DEFAULT_GOAL);
   const [plan, setPlan] = useState<PlanCfg>(PLAN_DEFAULT);
@@ -1060,11 +1059,14 @@ export default function App() {
     const base30 = mean(amIn(anchor - 36, anchor - 30));
     let low: Entry | null = null, high: Entry | null = null;
     for (const e of sorted) { if (!low || e.w < low.w) low = e; if (!high || e.w > high.w) high = e; }
-    let streak = 0, k = days.length - 1, expect = anchor;
+    const today = dayNum(todayDk());
+    let k = days.length - 1;
+    while (k >= 0 && days[k].n > today) k--;
+    let streak = 0, expect = k >= 0 && days[k].n === today ? today : today - 1;
     while (k >= 0 && days[k].n === expect) { streak++; expect--; k--; }
     const gaps = days.filter((d: DayRec) => d.n >= anchor - 13 && d.am !== null && d.pm !== null).map((d: DayRec) => (d.pm as number) - (d.am as number));
     const gap = mean(gaps);
-    const logged7 = days.filter((d: DayRec) => d.n >= anchor - 6).length;
+    const logged7 = days.filter((d: DayRec) => d.n >= today - 6 && d.n <= today).length;
     const years = new Map<string, { days: number; am: number[]; lo: number; hi: number }>();
     for (const d of days) {
       const yk = d.dk.slice(0, 4);
@@ -1367,7 +1369,7 @@ export default function App() {
               </div>
               <div style={{ display: "flex", gap: 3 }}>
                 {(["am", "pm"] as ("am" | "pm")[]).map((sl: "am" | "pm") => (
-                  <button key={sl} onClick={() => setSlotSel(sl)} aria-pressed={slot === sl} style={{ border: "none", borderRadius: 2, padding: "1px 7px", fontSize: 11, fontWeight: 700, cursor: "pointer", fontFamily: theme.font.family, background: slot === sl ? "#ffffff" : "rgba(75,85,91,0.75)", color: slot === sl ? "#4b555b" : "#d7dde0", minHeight: 22 }}>{sl === "am" ? "오전" : "오후"}</button>
+                  <button key={sl} onClick={() => setSlotSel(sl)} aria-pressed={slot === sl} style={{ border: "none", borderRadius: 2, padding: "2px 9px", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: theme.font.family, background: slot === sl ? "#ffffff" : "rgba(75,85,91,0.75)", color: slot === sl ? "#4b555b" : "#d7dde0", minHeight: 26, minWidth: 40 }}>{sl === "am" ? "오전" : "오후"}</button>
                 ))}
               </div>
               <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "flex-end", gap: 6, marginTop: -4 }}>
