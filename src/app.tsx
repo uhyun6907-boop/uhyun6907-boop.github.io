@@ -651,7 +651,7 @@ function GraphView(p: { readings: Reading[]; slot?: GSlot; onSlot?: (v: GSlot) =
     const monLab = (n: number): string => { const dk = numToDk(n); const m = Number(dk.slice(4, 6)); return m === 1 ? `${dk.slice(0, 4)}년` : `${m}월`; };
     if (isAvg) {
       const bset = new Set<number>();
-      if (p.bucket === "7") { for (let n = p.todayN + 1 - 7 * Math.ceil((p.todayN + 1 - d0) / 7); n <= d1; n += 7) bset.add(n); }
+      if (p.bucket === "7") { for (let n = d0 - ((new Date(d0 * 864e5).getUTCDay() + 6) % 7); n <= d1; n += 7) bset.add(n); }
       else {
         const step = p.bucket === "90" ? 3 : 1;
         const sd = numToDk(d0); let yy = Number(sd.slice(0, 4)), mm = Math.floor((Number(sd.slice(4, 6)) - 1) / step) * step + 1;
@@ -660,7 +660,7 @@ function GraphView(p: { readings: Reading[]; slot?: GSlot; onSlot?: (v: GSlot) =
       const bl = Array.from(bset).sort((a1: number, a2: number) => a1 - a2);
       for (let i = 0; i + 1 < bl.length; i++) {
         const a = bl[i], b2 = bl[i + 1];
-        const key = p.bucket === "7" ? Math.round((p.todayN + 1 - a) / 7) : (() => { const dk = numToDk(a); return Number(dk.slice(0, 4)) * 12 + Number(dk.slice(4, 6)); })();
+        const key = p.bucket === "7" ? Math.floor(a / 7) : (() => { const dk = numToDk(a); return Number(dk.slice(0, 4)) * 12 + Number(dk.slice(4, 6)); })();
         const odd = p.bucket === "90" ? Math.floor(key / 3) % 2 === 0 : key % 2 === 0;
         if (odd) colRects.push({ a, b: b2, c: STRIPE });
       }
@@ -1115,8 +1115,8 @@ export default function App() {
       const n = dayNum(dk);
       let key: string, a: number, b: number;
       if (avgMode === "7") {
-        const k = Math.floor((todayN - n) / 7);
-        key = "w" + k; b = todayN - 7 * k; a = b - 6;
+        a = n - ((new Date(n * 864e5).getUTCDay() + 6) % 7);
+        key = "w" + a; b = a + 6;
       } else {
         const y = Number(dk.slice(0, 4)), m = Number(dk.slice(4, 6));
         const len = avgMode === "30" ? 1 : 3;
@@ -1450,7 +1450,7 @@ export default function App() {
           {roundBtn("−", "축소", () => zoomBy(1.4))}
           {roundBtn("+", "확대", () => zoomBy(0.7))}
         </div>
-        <GraphView readings={gReadings} slot={gSlot} onSlot={setGSlot} series={avgSeries} bucket={avgMode} note={avgMode === "raw" ? undefined : avgMode === "7" ? "주 평균 (7일 단위)" : avgMode === "30" ? "월 평균" : "분기 평균 (3개월)"} ma={S.ma} showMa={false} goal={goal} end={vEnd} span={vSpan} todayN={todayN} onView={setView2} plan={plan.on && planCalc ? planCalc.pts : undefined} planCfg={plan.on && planCalc && planW0 !== null && plan.start !== null ? { start: plan.start, w0: planW0, segs: plan.segs && plan.segs.length ? plan.segs : DEFAULT_SEGS } : null} onPlanCommit={(c: PlanDraft) => setPlan((pl: PlanCfg) => ({ ...pl, start: c.start, w0: c.w0, segs: c.segs }))} pulse={gPulse} onEdit={openGEdit} onDelete={remove} />
+        <GraphView readings={gReadings} slot={gSlot} onSlot={setGSlot} series={avgSeries} bucket={avgMode} note={avgMode === "raw" ? undefined : avgMode === "7" ? "주 평균 (월~일)" : avgMode === "30" ? "월 평균" : "분기 평균 (3개월)"} ma={S.ma} showMa={false} goal={goal} end={vEnd} span={vSpan} todayN={todayN} onView={setView2} plan={plan.on && planCalc ? planCalc.pts : undefined} planCfg={plan.on && planCalc && planW0 !== null && plan.start !== null ? { start: plan.start, w0: planW0, segs: plan.segs && plan.segs.length ? plan.segs : DEFAULT_SEGS } : null} onPlanCommit={(c: PlanDraft) => setPlan((pl: PlanCfg) => ({ ...pl, start: c.start, w0: c.w0, segs: c.segs }))} pulse={gPulse} onEdit={openGEdit} onDelete={remove} />
         <div style={{ flex: "0 0 auto", display: "flex", flexWrap: "nowrap", alignItems: "center", gap: 6, padding: "4px 2px 0", borderTop: `1px solid ${DIV}` }}>
           <svg width="30" height="26" viewBox="0 0 30 26" aria-hidden="true"><rect x="1" y="1" width="28" height="24" rx="5" fill={PANEL} stroke={AVG} strokeWidth={2} /><path d="M6 19 L12 12 L17 15 L24 7" fill="none" stroke={AVG} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" /></svg>
           <span style={{ fontSize: 15, fontWeight: 700, color: AVG, marginRight: "auto", whiteSpace: "nowrap" }}>평균</span>
