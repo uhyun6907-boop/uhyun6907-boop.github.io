@@ -301,28 +301,18 @@ function KeyPadBtn(p: { style: CSSProperties; onClick: () => void; label: string
 }
 function Page(p: { title: string; lang?: string; fill?: boolean; animKey?: number; anim?: string; children?: ReactNode }) {
   const theme = useTheme();
-  const [fh, setFh] = useState<number>(600);
   useEffect(() => {
-    const calc = (): void => {
-      const ih = window.innerHeight || 700;
-      const vv = window.visualViewport ? window.visualViewport.height : ih;
-      const h = Math.round(Math.max(320, Math.min(ih, vv || ih)));
-      setFh((old: number) => (Math.abs(old - h) > 1 ? h : old));
-    };
-    calc();
-    window.addEventListener("resize", calc);
     const de = document.documentElement, bd = document.body;
     const prev = [de.style.overflow, bd.style.overflow, bd.style.margin, de.style.overscrollBehavior];
     de.style.overflow = "hidden"; bd.style.overflow = "hidden"; bd.style.margin = "0"; de.style.overscrollBehavior = "none";
     window.scrollTo(0, 0);
     return () => {
-      window.removeEventListener("resize", calc);
       de.style.overflow = prev[0]; bd.style.overflow = prev[1]; bd.style.margin = prev[2]; de.style.overscrollBehavior = prev[3];
     };
   }, []);
   const base: CSSProperties = { background: BG, color: C.ink, fontFamily: theme.font.family, boxSizing: "border-box", width: "100%" };
   return (
-    <div data-sd-root="1" lang={p.lang} aria-label={p.title} style={{ colorScheme: CS,  ...base, height: fh, overflow: "hidden", display: "flex", flexDirection: "column", padding: p.fill ? "calc(6px + env(safe-area-inset-top)) calc(6px + env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left))" : "calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left))", overscrollBehavior: "none" }}>
+    <div data-sd-root="1" lang={p.lang} aria-label={p.title} style={{ colorScheme: CS,  ...base, height: "100%", overflow: "hidden", display: "flex", flexDirection: "column", padding: p.fill ? "calc(6px + env(safe-area-inset-top)) calc(6px + env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left))" : "calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left))", overscrollBehavior: "none" }}>
       <style>{ANIM_CSS + KEY_CSS}</style>
       <div key={p.animKey} className={p.anim === "back" ? "sd-back" : p.anim === "fwd" ? "sd-in" : undefined} style={{ maxWidth: p.fill ? undefined : 700, margin: "0 auto", width: "100%", flex: "1 1 0", minHeight: 0, display: "flex", flexDirection: "column", gap: 10, willChange: p.anim ? "transform, opacity" : undefined }}>
         {p.children}
