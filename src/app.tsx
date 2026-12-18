@@ -1114,14 +1114,7 @@ export default function App() {
     const md = (n: number): string => { const d = numToDk(n); return `${Number(d.slice(4, 6))}.${Number(d.slice(6, 8))}`; };
     if (avgMode === "7") {
       const yearOf = (n: number): number => Number(numToDk(n).slice(0, 4));
-      const isSunday = (n: number): boolean => new Date(n * 864e5).getUTCDay() === 0;
-      const windows = trailing7(slotEntries.map((e: Entry): DayWeight => ({ n: dayNum(e.t.slice(0, 8)), w: e.w })));
-      const weekly = windows.filter((r: WindowAvg, i: number) => isSunday(r.n) || i === windows.length - 1);
-      return [weekly.map((r: WindowAvg): Reading => {
-        const yp = yearOf(r.n) === cyr ? "" : yearOf(r.n) + ".";
-        const head = isSunday(r.n) ? `${yp}${md(r.n - 6)}~${md(r.n)} 주간 평균` : `${yp}${md(r.n)} 최근 7일 평균 (${md(r.n - 6)}~${md(r.n)})`;
-        return { x: r.n + 0.5, w: avgOf(r.s, r.c), am: false, lab: `${head} · ${r.c}회` };
-      })];
+      return [trailing7(slotEntries.map((e: Entry): DayWeight => ({ n: dayNum(e.t.slice(0, 8)), w: e.w }))).map((r: WindowAvg): Reading => ({ x: r.n + 0.5, w: avgOf(r.s, r.c), am: false, lab: `${yearOf(r.n) === cyr ? "" : yearOf(r.n) + "."}${md(r.n)} 7일 이동평균 (${md(r.n - 6)}~${md(r.n)}) · ${r.c}회` }))];
     }
     type Bk = { s: number; c: number; a: number; b: number };
     const byKey = new Map<string, Bk>();
@@ -1452,7 +1445,7 @@ export default function App() {
           {roundBtn("−", "축소", () => zoomBy(1.4))}
           {roundBtn("+", "확대", () => zoomBy(0.7))}
         </div>
-        <GraphView readings={gReadings} slot={gSlot} onSlot={setGSlot} series={avgSeries} bucket={avgMode} note={avgMode === "raw" ? undefined : avgMode === "7" ? "주간 평균 (일요일 기준·이번 주는 최근 7일)" : avgMode === "30" ? "월 평균" : "분기 평균 (3개월)"} ma={S.ma} showMa={false} goal={goal} end={vEnd} span={vSpan} todayN={todayN} onView={setView2} plan={plan.on && planCalc ? planCalc.pts : undefined} planCfg={plan.on && planCalc && planW0 !== null && plan.start !== null ? { start: plan.start, w0: planW0, segs: plan.segs && plan.segs.length ? plan.segs : DEFAULT_SEGS } : null} onPlanCommit={(c: PlanDraft) => setPlan((pl: PlanCfg) => ({ ...pl, start: c.start, w0: c.w0, segs: c.segs }))} pulse={gPulse} onEdit={openGEdit} onDelete={remove} />
+        <GraphView readings={gReadings} slot={gSlot} onSlot={setGSlot} series={avgSeries} bucket={avgMode} note={avgMode === "raw" ? undefined : avgMode === "7" ? "7일 이동평균" : avgMode === "30" ? "월 평균" : "분기 평균 (3개월)"} ma={S.ma} showMa={false} goal={goal} end={vEnd} span={vSpan} todayN={todayN} onView={setView2} plan={plan.on && planCalc ? planCalc.pts : undefined} planCfg={plan.on && planCalc && planW0 !== null && plan.start !== null ? { start: plan.start, w0: planW0, segs: plan.segs && plan.segs.length ? plan.segs : DEFAULT_SEGS } : null} onPlanCommit={(c: PlanDraft) => setPlan((pl: PlanCfg) => ({ ...pl, start: c.start, w0: c.w0, segs: c.segs }))} pulse={gPulse} onEdit={openGEdit} onDelete={remove} />
         <div style={{ flex: "0 0 auto", display: "flex", flexWrap: "nowrap", alignItems: "center", gap: 6, padding: "4px 2px 0", borderTop: `1px solid ${DIV}` }}>
           <svg width="30" height="26" viewBox="0 0 30 26" aria-hidden="true"><rect x="1" y="1" width="28" height="24" rx="5" fill={PANEL} stroke={AVG} strokeWidth={2} /><path d="M6 19 L12 12 L17 15 L24 7" fill="none" stroke={AVG} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" /></svg>
           <span style={{ fontSize: 15, fontWeight: 700, color: AVG, marginRight: "auto", whiteSpace: "nowrap" }}>평균</span>
