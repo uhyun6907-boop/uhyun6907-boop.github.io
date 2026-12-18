@@ -757,7 +757,10 @@ function GraphView(p: { readings: Reading[]; slot?: GSlot; onSlot?: (v: GSlot) =
     const l1 = `${kg(tip.w)}kg`;
     const dk = numToDk(Math.floor(tip.x));
     const l2 = tip.lab ? tip.lab : `${dk.slice(0, 4) === String(cy) ? "" : dk.slice(0, 4) + "."}${Number(dk.slice(4, 6))}.${Number(dk.slice(6, 8))} (${WD[new Date(Math.floor(tip.x) * 864e5).getUTCDay()]}) ${tip.am ? "오전" : "오후"}`;
-    const bw = Math.max(l1.length * 11, l2.length * 7.6) + 20, bh = 46;
+    const planV = planPts.length > 1 ? planAt(tip.x - 0.5) : null;
+    const diff = planV === null ? 0 : Number((tip.w - planV).toFixed(2));
+    const l3 = planV === null ? null : `계획 ${planV.toFixed(2)} · 차이 ${diff > 0 ? "+" : ""}${diff.toFixed(2)}`;
+    const bw = Math.max(l1.length * 11, l2.length * 7.6, l3 ? textW(l3, 12) : 0) + 20, bh = l3 ? 62 : 46;
     const bx = Math.max(L + 2, Math.min(L + plotW - bw - 2, tx - bw / 2));
     const above = ty - ringR - 10 - bh >= T + 2;
     const by = above ? ty - ringR - 10 - bh : ty + ringR + 10;
@@ -772,6 +775,7 @@ function GraphView(p: { readings: Reading[]; slot?: GSlot; onSlot?: (v: GSlot) =
         <rect x={ax - 6} y={above ? by + bh - 2 : by} width={12} height={2.5} fill={PANEL} />
         <text x={bx + bw / 2} y={by + 20} textAnchor="middle" style={{ fontSize: 18, fontWeight: 700, fill: C.ink }}>{l1}</text>
         <text x={bx + bw / 2} y={by + 38} textAnchor="middle" style={{ fontSize: 12, fontWeight: 600, fill: C.sub }}>{l2}</text>
+        {l3 ? <text x={bx + bw / 2} y={by + 54} textAnchor="middle" style={{ fontSize: 12, fontWeight: 700, fill: PLAN_C }}>{l3}</text> : null}
       </g>
     );
   }
