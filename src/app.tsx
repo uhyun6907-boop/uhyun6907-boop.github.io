@@ -179,20 +179,6 @@ function loadStore(): Stored | null {
 }
 
 type Reading = { x: number; w: number; am: boolean; lab?: string; id?: number };
-type DayWeight = { n: number; w: number };
-type WindowAvg = { n: number; s: number; c: number };
-function trailing7(sorted: DayWeight[]): WindowAvg[] {
-  const out: WindowAvg[] = [];
-  let lo = 0;
-  sorted.forEach((e: DayWeight, i: number) => {
-    if (sorted[i + 1]?.n === e.n) return;
-    while (sorted[lo].n <= e.n - 7) lo++;
-    let s = 0;
-    for (let j = lo; j <= i; j++) s += sorted[j].w;
-    out.push({ n: e.n, s, c: i - lo + 1 });
-  });
-  return out;
-}
 let SAT_BG = "#ebf9ff";
 let SUN_BG = "#ffeef3";
 let SAT_TX = "#4cadda";
@@ -622,7 +608,7 @@ function GraphView(p: { readings: Reading[]; slot?: GSlot; onSlot?: (v: GSlot) =
   const rr = isAvg ? 6.5 : colW >= 8 ? Math.max(4.5, Math.min(6, colW * 0.4)) : Math.max(1.6, colW * 0.5);
   // zoom-dependent styling: dots shrink then fade out and lines thin as days get narrow (close zoom unchanged)
   const smooth = (v: number, a: number, b: number): number => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-  const bucketPx = colW * (p.bucket === "30" ? 30.4 : p.bucket === "90" ? 91 : 1);
+  const bucketPx = colW * (p.bucket === "7" ? 7 : p.bucket === "30" ? 30.4 : p.bucket === "90" ? 91 : 1);
   const dotT = isAvg ? smooth(bucketPx, 8, 14) : smooth(colW, 8.5, 11);
   const lineT = isAvg ? smooth(bucketPx, 3, 14) : smooth(colW, 1.5, 11);
   const dotR = rr * (0.55 + 0.45 * dotT), dotOp = Math.min(1, dotT * 2), showDots = dotT > 0.01;
@@ -655,13 +641,16 @@ function GraphView(p: { readings: Reading[]; slot?: GSlot; onSlot?: (v: GSlot) =
     const monLab = (n: number): string => { const dk = numToDk(n); const m = Number(dk.slice(4, 6)); return m === 1 ? `${dk.slice(0, 4)}년` : `${m}월`; };
     if (isAvg) {
       const bset = new Set<number>();
-      const step = p.bucket === "90" ? 3 : 1;
-      const sd = numToDk(d0); let yy = Number(sd.slice(0, 4)), mm = Math.floor((Number(sd.slice(4, 6)) - 1) / step) * step + 1;
-      for (let i = 0; i < 2000; i++) { const n = Math.round(Date.UTC(yy, mm - 1, 1) / 864e5); if (n > d1) break; bset.add(n); mm += step; if (mm > 12) { mm -= 12; yy++; } }
+      if (p.bucket === "7") { for (let n = d0 - ((new Date(d0 * 864e5).getUTCDay() + 6) % 7); n <= d1; n += 7) bset.add(n); }
+      else {
+        const step = p.bucket === "90" ? 3 : 1;
+        const sd = numToDk(d0); let yy = Number(sd.slice(0, 4)), mm = Math.floor((Number(sd.slice(4, 6)) - 1) / step) * step + 1;
+        for (let i = 0; i < 2000; i++) { const n = Math.round(Date.UTC(yy, mm - 1, 1) / 864e5); if (n > d1) break; bset.add(n); mm += step; if (mm > 12) { mm -= 12; yy++; } }
+      }
       const bl = Array.from(bset).sort((a1: number, a2: number) => a1 - a2);
       for (let i = 0; i + 1 < bl.length; i++) {
         const a = bl[i], b2 = bl[i + 1];
-        const dk = numToDk(a); const key = Number(dk.slice(0, 4)) * 12 + Number(dk.slice(4, 6));
+        const key = p.bucket === "7" ? Math.floor(a / 7) : (() => { const dk = numToDk(a); return Number(dk.slice(0, 4)) * 12 + Number(dk.slice(4, 6)); })();
         const odd = p.bucket === "90" ? Math.floor(key / 3) % 2 === 0 : key % 2 === 0;
         if (odd) colRects.push({ a, b: b2, c: STRIPE });
       }
@@ -1108,30 +1097,36 @@ export default function App() {
   const gPulse = pulse && gSlot !== "both" && (pulse.x - Math.floor(pulse.x) < 0.5) !== (gSlot === "am") ? null : pulse;
   const avgSeries = useMemo((): Reading[][] => {
     if (avgMode === "raw") return [];
-    const slotEntries = gSlot === "both" ? S.sorted : S.sorted.filter((e: Entry) => isAM(e.t) === (gSlot === "am"));
-    const avgOf = (s: number, c: number): number => Math.round((s / c) * 100) / 100;
-    const cyr = Number(numToDk(todayN).slice(0, 4));
-    const md = (n: number): string => { const d = numToDk(n); return `${Number(d.slice(4, 6))}.${Number(d.slice(6, 8))}`; };
-    if (avgMode === "7") {
-      const yearOf = (n: number): number => Number(numToDk(n).slice(0, 4));
-      return [trailing7(slotEntries.map((e: Entry): DayWeight => ({ n: dayNum(e.t.slice(0, 8)), w: e.w }))).map((r: WindowAvg): Reading => ({ x: r.n + 0.5, w: avgOf(r.s, r.c), am: false, lab: `${yearOf(r.n) === cyr ? "" : yearOf(r.n) + "."}${md(r.n)} 7일 이동평균 (${md(r.n - 6)}~${md(r.n)}) · ${r.c}회` }))];
-    }
     type Bk = { s: number; c: number; a: number; b: number };
     const byKey = new Map<string, Bk>();
-    const len = avgMode === "30" ? 1 : 3;
-    for (const e of slotEntries) {
-      const y = Number(e.t.slice(0, 4)), m = Number(e.t.slice(4, 6));
-      const sm = len === 1 ? m : Math.floor((m - 1) / 3) * 3 + 1;
-      const key = y + "-" + sm;
-      const r: Bk = byKey.get(key) || { s: 0, c: 0, a: Math.round(Date.UTC(y, sm - 1, 1) / 864e5), b: Math.round(Date.UTC(y, sm - 1 + len, 1) / 864e5) - 1 };
+    for (const e of S.sorted) {
+      if (gSlot !== "both" && isAM(e.t) !== (gSlot === "am")) continue;
+      const dk = e.t.slice(0, 8);
+      const n = dayNum(dk);
+      let key: string, a: number, b: number;
+      if (avgMode === "7") {
+        a = n - ((new Date(n * 864e5).getUTCDay() + 6) % 7);
+        key = "w" + a; b = a + 6;
+      } else {
+        const y = Number(dk.slice(0, 4)), m = Number(dk.slice(4, 6));
+        const len = avgMode === "30" ? 1 : 3;
+        const sm = len === 1 ? m : Math.floor((m - 1) / 3) * 3 + 1;
+        key = y + "-" + sm;
+        a = Math.round(Date.UTC(y, sm - 1, 1) / 864e5);
+        b = Math.round(Date.UTC(y, sm - 1 + len, 1) / 864e5) - 1;
+      }
+      const r: Bk = byKey.get(key) || { s: 0, c: 0, a, b };
       r.s += e.w; r.c += 1; byKey.set(key, r);
     }
+    const cyr = Number(numToDk(todayN).slice(0, 4));
+    const md = (n: number): string => { const d = numToDk(n); return `${Number(d.slice(4, 6))}.${Number(d.slice(6, 8))}`; };
     const labOf = (r: Bk): string => {
       const d = numToDk(r.a); const yy = Number(d.slice(0, 4)), mm = Number(d.slice(4, 6));
-      const head = avgMode === "30" ? `${yy === cyr ? "" : `${yy}년 `}${mm}월 평균` : `${yy}년 ${Math.floor((mm - 1) / 3) + 1}분기 평균`;
+      const yp = yy === cyr ? "" : `${yy}년 `;
+      const head = avgMode === "7" ? `${yy === cyr ? "" : yy + "."}${md(r.a)}~${md(r.b)} 평균` : avgMode === "30" ? `${yp}${mm}월 평균` : `${yy}년 ${Math.floor((mm - 1) / 3) + 1}분기 평균`;
       return `${head} · ${r.c}회`;
     };
-    const out: Reading[] = Array.from(byKey.values()).map((r: Bk): Reading => ({ x: (r.a + r.b + 1) / 2, w: avgOf(r.s, r.c), am: false, lab: labOf(r) })).sort((p1: Reading, p2: Reading) => p1.x - p2.x);
+    const out: Reading[] = Array.from(byKey.values()).map((r: Bk): Reading => ({ x: (r.a + r.b + 1) / 2, w: Math.round((r.s / r.c) * 100) / 100, am: false, lab: labOf(r) })).sort((p1: Reading, p2: Reading) => p1.x - p2.x);
     return [out];
   }, [S.sorted, avgMode, todayN, gSlot]);
   const calBtn = (rk: RangeKey, label: string) => {
@@ -1445,7 +1440,7 @@ export default function App() {
           {roundBtn("−", "축소", () => zoomBy(1.4))}
           {roundBtn("+", "확대", () => zoomBy(0.7))}
         </div>
-        <GraphView readings={gReadings} slot={gSlot} onSlot={setGSlot} series={avgSeries} bucket={avgMode} note={avgMode === "raw" ? undefined : avgMode === "7" ? "7일 이동평균" : avgMode === "30" ? "월 평균" : "분기 평균 (3개월)"} ma={S.ma} showMa={false} goal={goal} end={vEnd} span={vSpan} todayN={todayN} onView={setView2} plan={plan.on && planCalc ? planCalc.pts : undefined} planCfg={plan.on && planCalc && planW0 !== null && plan.start !== null ? { start: plan.start, w0: planW0, segs: plan.segs && plan.segs.length ? plan.segs : DEFAULT_SEGS } : null} onPlanCommit={(c: PlanDraft) => setPlan((pl: PlanCfg) => ({ ...pl, start: c.start, w0: c.w0, segs: c.segs }))} pulse={gPulse} onEdit={openGEdit} onDelete={remove} />
+        <GraphView readings={gReadings} slot={gSlot} onSlot={setGSlot} series={avgSeries} bucket={avgMode} note={avgMode === "raw" ? undefined : avgMode === "7" ? "주 평균 (월~일)" : avgMode === "30" ? "월 평균" : "분기 평균 (3개월)"} ma={S.ma} showMa={false} goal={goal} end={vEnd} span={vSpan} todayN={todayN} onView={setView2} plan={plan.on && planCalc ? planCalc.pts : undefined} planCfg={plan.on && planCalc && planW0 !== null && plan.start !== null ? { start: plan.start, w0: planW0, segs: plan.segs && plan.segs.length ? plan.segs : DEFAULT_SEGS } : null} onPlanCommit={(c: PlanDraft) => setPlan((pl: PlanCfg) => ({ ...pl, start: c.start, w0: c.w0, segs: c.segs }))} pulse={gPulse} onEdit={openGEdit} onDelete={remove} />
         <div style={{ flex: "0 0 auto", display: "flex", flexWrap: "nowrap", alignItems: "center", gap: 6, padding: "4px 2px 0", borderTop: `1px solid ${DIV}` }}>
           <svg width="30" height="26" viewBox="0 0 30 26" aria-hidden="true"><rect x="1" y="1" width="28" height="24" rx="5" fill={PANEL} stroke={AVG} strokeWidth={2} /><path d="M6 19 L12 12 L17 15 L24 7" fill="none" stroke={AVG} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" /></svg>
           <span style={{ fontSize: 15, fontWeight: 700, color: AVG, marginRight: "auto", whiteSpace: "nowrap" }}>평균</span>
